@@ -1,0 +1,6 @@
+{
+  "name": "ShelfSafe",
+  "description": "Privacy-first offline retail inventory management with exact unit conversions, atomic transaction ledger, WebP photo compression, local shift reminders, and encrypted backups.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
