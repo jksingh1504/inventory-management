@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "ShelfSafe",
+    "slug": "shelfsafe",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "android": {"package": "com.shelfsafe.inventory", "versionCode": 1, "permissions": ["android.permission.POST_NOTIFICATIONS"]},
+    "plugins": ["expo-sqlite", "expo-secure-store", "expo-notifications", ["expo-image-picker", {"photosPermission":"Allow ShelfSafe to select product photos stored on this device."}]],
+    "experiments": {"typedRoutes": false}
+  }
+}
