@@ -6,8 +6,32 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "android": {"package": "com.shelfsafe.inventory", "versionCode": 1, "permissions": ["android.permission.POST_NOTIFICATIONS"]},
-    "plugins": ["expo-sqlite", "expo-secure-store", "expo-notifications", ["expo-image-picker", {"photosPermission":"Allow ShelfSafe to select product photos stored on this device."}]],
-    "experiments": {"typedRoutes": false}
+    "android": {
+      "package": "com.shelfsafe.inventory",
+      "versionCode": 1,
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "plugins": [
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-notifications",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow ShelfSafe to select product photos stored on this device."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false
+    },
+    "extra": {
+      "eas": {
+        "projectId": "66462070-9c13-4efc-bdc6-74167090effc"
+      }
+    }
   }
 }
