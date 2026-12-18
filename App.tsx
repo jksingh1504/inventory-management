@@ -69,11 +69,11 @@ function AppContent(){
       if(result.canceled)return;
 
       const asset=result.assets[0];
-      const maxDimension=1440;
-      const targetBytes=450*1024;
+      const targetBytes=100*1024;
+      const maxDimension=1200;
       const mimeType=(asset.mimeType||'').toLowerCase();
-      const isPng=mimeType==='image/png'||/\.png(?:$|\?)/i.test(asset.uri);
-      const isJpeg=mimeType==='image/jpeg'||/\.(jpe?g)(?:$|\?)/i.test(asset.uri);
+      const isPng=mimeType==='image/png'||/\\.png(?:$|\\?)/i.test(asset.uri);
+      const isJpeg=mimeType==='image/jpeg'||/\\.(jpe?g)(?:$|\\?)/i.test(asset.uri);
       const originalInfo=await FileSystem.getInfoAsync(asset.uri);
       const originalBytes=originalInfo.exists
         ? (originalInfo as {size?:number}).size||asset.fileSize||0
@@ -84,55 +84,46 @@ function AppContent(){
       let extension=isPng?'png':'jpg';
       let finalBytes=originalBytes;
 
-      // Keep small, already-optimized JPEG/PNG files as-is. This avoids
-      // needless CPU work and prevents a second lossy JPEG encode.
-      if(isPng){
-        if(needsResize){
-          const resized=await ImageManipulator.manipulateAsync(
-            asset.uri,
-            [{resize:asset.width>=asset.height?{width:maxDimension}:{height:maxDimension}}],
-            {format:ImageManipulator.SaveFormat.PNG}
-          );
-          sourceUri=resized.uri;
-          const info=await FileSystem.getInfoAsync(sourceUri);
-          finalBytes=info.exists?(info as {size?:number}).size||0:0;
-        }
-      }else if(!(isJpeg&& !needsResize&&originalBytes>0&&originalBytes<=targetBytes)){
-        const resizeTo=(uri:string,sourceWidth:number,sourceHeight:number,maxSide:number,quality:number)=>{
-          const resizeActions=sourceWidth>maxSide||sourceHeight>maxSide
-            ? sourceWidth>=sourceHeight?[{resize:{width:maxSide}}]:[{resize:{height:maxSide}}]
+      // Keep an already-small image untouched. Larger PNGs are converted to
+      // JPEG so the size target is practical; this removes PNG transparency.
+      if(!((isPng||isJpeg)&&!needsResize&&originalBytes>0&&originalBytes<=targetBytes)){
+        const stages=[
+          {maxSide:1200,quality:0.70},
+          {maxSide:960,quality:0.58},
+          {maxSide:800,quality:0.48},
+          {maxSide:640,quality:0.40},
+          {maxSide:512,quality:0.32},
+          {maxSide:400,quality:0.26},
+          {maxSide:320,quality:0.20}
+        ];
+        let workingUri=asset.uri;
+        let workingWidth=asset.width;
+        let workingHeight=asset.height;
+
+        for(const stage of stages){
+          const resizeActions=workingWidth>stage.maxSide||workingHeight>stage.maxSide
+            ? workingWidth>=workingHeight
+              ? [{resize:{width:stage.maxSide}}]
+              : [{resize:{height:stage.maxSide}}]
             : [];
-          return ImageManipulator.manipulateAsync(
-            uri,
+          const optimized=await ImageManipulator.manipulateAsync(
+            workingUri,
             resizeActions,
-            {compress:quality,format:ImageManipulator.SaveFormat.JPEG}
+            {compress:stage.quality,format:ImageManipulator.SaveFormat.JPEG}
           );
-        };
-        let optimized=await resizeTo(asset.uri,asset.width,asset.height,maxDimension,0.78);
-        let info=await FileSystem.getInfoAsync(optimized.uri);
-        finalBytes=info.exists?(info as {size?:number}).size||0:0;
-        sourceUri=optimized.uri;
+          const info=await FileSystem.getInfoAsync(optimized.uri);
+          const outputBytes=info.exists?(info as {size?:number}).size||0:0;
 
-        // Only spend time on another encode when the first result is still
-        // large. Each pass starts from the previous smaller image.
-        if(finalBytes>targetBytes*1.25){
-          optimized=await resizeTo(sourceUri,optimized.width,optimized.height,1200,0.68);
-          info=await FileSystem.getInfoAsync(optimized.uri);
-          finalBytes=info.exists?(info as {size?:number}).size||0:0;
           sourceUri=optimized.uri;
-        }
-        if(finalBytes>targetBytes*1.8){
-          optimized=await resizeTo(sourceUri,optimized.width,optimized.height,1024,0.58);
-          info=await FileSystem.getInfoAsync(optimized.uri);
-          finalBytes=info.exists?(info as {size?:number}).size||0:0;
-          sourceUri=optimized.uri;
-        }
-
-        // Avoid making an already-small source larger when no resize was needed.
-        if(isJpeg&&!needsResize&&originalBytes>0&&originalBytes<finalBytes){
-          sourceUri=asset.uri;
-          finalBytes=originalBytes;
+          finalBytes=outputBytes;
           extension='jpg';
+          workingWidth=optimized.width;
+          workingHeight=optimized.height;
+
+          // Each pass starts from the previous smaller image to limit memory
+          // usage. Stop immediately once the requested size is reached.
+          if(finalBytes>0&&finalBytes<=targetBytes)break;
+          workingUri=optimized.uri;
         }
       }
 
@@ -148,11 +139,19 @@ function AppContent(){
       const reduction=originalBytes>0&&finalBytes>0
         ? Math.max(0,Math.round((1-finalBytes/originalBytes)*100))
         : null;
-      console.info('ShelfSafe product image optimized', {
+      console.info('ShelfSafe product image compression', {
+        targetKB:100,
         originalKB:originalBytes?Math.round(originalBytes/1024):'unknown',
         outputKB:finalBytes?Math.round(finalBytes/1024):'unknown',
+        underTarget:finalBytes>0&&finalBytes<=targetBytes,
         reductionPercent:reduction??'unknown'
       });
+      if(finalBytes>targetBytes){
+        Alert.alert(
+          'Image compressed as much as possible',
+          `This image is still ${Math.round(finalBytes/1024)} KB after aggressive compression. Try cropping it or choosing a simpler image to get below 100 KB.`
+        );
+      }
       setPImage(persistentUri);
     }catch(error){
       Alert.alert('Image processing failed',error instanceof Error?error.message:'Could not process this image. Please choose another photo.');
