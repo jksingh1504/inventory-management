@@ -98,11 +98,16 @@ function AppContent(){
           finalBytes=info.exists?(info as {size?:number}).size||0:0;
         }
       }else if(!(isJpeg&& !needsResize&&originalBytes>0&&originalBytes<=targetBytes)){
-        const resizeTo=(uri:string,sourceWidth:number,sourceHeight:number,maxSide:number)=>ImageManipulator.manipulateAsync(
-          uri,
-          sourceWidth>=sourceHeight?[{resize:{width:maxSide}}]:[{resize:{height:maxSide}}],
-          {compress:0.78,format:ImageManipulator.SaveFormat.JPEG}
-        );
+        const resizeTo=(uri:string,sourceWidth:number,sourceHeight:number,maxSide:number)=>{
+          const resizeActions=sourceWidth>maxSide||sourceHeight>maxSide
+            ? sourceWidth>=sourceHeight?[{resize:{width:maxSide}}]:[{resize:{height:maxSide}}]
+            : [];
+          return ImageManipulator.manipulateAsync(
+            uri,
+            resizeActions,
+            {compress:0.78,format:ImageManipulator.SaveFormat.JPEG}
+          );
+        };
         let optimized=await resizeTo(asset.uri,asset.width,asset.height,maxDimension);
         let info=await FileSystem.getInfoAsync(optimized.uri);
         finalBytes=info.exists?(info as {size?:number}).size||0:0;
@@ -127,7 +132,7 @@ function AppContent(){
         if(isJpeg&&!needsResize&&originalBytes>0&&originalBytes<finalBytes){
           sourceUri=asset.uri;
           finalBytes=originalBytes;
-          extension=isJpeg?'jpg':'jpg';
+          extension='jpg';
         }
       }
 
@@ -145,7 +150,7 @@ function AppContent(){
         : null;
       console.info('ShelfSafe product image optimized', {
         originalKB:originalBytes?Math.round(originalBytes/1024):'unknown',
-        savedKB:finalBytes?Math.round(finalBytes/1024):'unknown',
+        outputKB:finalBytes?Math.round(finalBytes/1024):'unknown',
         reductionPercent:reduction??'unknown'
       });
       setPImage(persistentUri);
