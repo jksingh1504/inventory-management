@@ -28,9 +28,16 @@
     "experiments": {
       "typedRoutes": false
     },
+    "owner": "jksinghtm",
+    "ios": {
+      "bundleIdentifier": "com.shelfsafe.inventory",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
     "extra": {
       "eas": {
-        "projectId": "66462070-9c13-4efc-bdc6-74167090effc"
+        "projectId": "ea480341-ebc3-4203-85b6-b94bcd5f22b9"
       }
     }
   }
