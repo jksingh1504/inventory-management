@@ -99,6 +99,8 @@ function AppContent(){
         let workingUri=asset.uri;
         let workingWidth=asset.width;
         let workingHeight=asset.height;
+        let bestUri:string|null=null;
+        let bestBytes=Number.POSITIVE_INFINITY;
 
         for(const stage of stages){
           const resizeActions=workingWidth>stage.maxSide||workingHeight>stage.maxSide
@@ -114,17 +116,27 @@ function AppContent(){
           const info=await FileSystem.getInfoAsync(optimized.uri);
           const outputBytes=info.exists?(info as {size?:number}).size||0:0;
 
-          sourceUri=optimized.uri;
-          finalBytes=outputBytes;
+          // Keep the smallest successful output. A later JPEG pass can
+          // occasionally be larger because of encoder differences.
+          if(outputBytes>0&&outputBytes<bestBytes){
+            bestUri=optimized.uri;
+            bestBytes=outputBytes;
+          }else if(!bestUri){
+            bestUri=optimized.uri;
+          }
+
           extension='jpg';
           workingWidth=optimized.width;
           workingHeight=optimized.height;
 
-          // Each pass starts from the previous smaller image to limit memory
-          // usage. Stop immediately once the requested size is reached.
-          if(finalBytes>0&&finalBytes<=targetBytes)break;
+          // Each pass starts from the previous output to progressively reduce
+          // dimensions and quality, while the best candidate is kept separately.
+          if(bestBytes<=targetBytes)break;
           workingUri=optimized.uri;
         }
+
+        sourceUri=bestUri||workingUri;
+        finalBytes=Number.isFinite(bestBytes)?bestBytes:0;
       }
 
       const baseDirectory=FileSystem.documentDirectory;
