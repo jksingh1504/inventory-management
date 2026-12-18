@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, AppState, BackHandler, LayoutAnimation, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Animated, AppState, BackHandler, LayoutAnimation, UIManager, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as SQLite from 'expo-sqlite';
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 type Product = { id:number; name:string; unit:string; quantity:number; reference:number; low_pct:number; category:string; image_uri:string|null; sku:string; purchase_price:number|null; selling_price:number|null; expiry_date:string; supplier:string; notes:string; updated_at:number };
 type Tx = { id:number; product_name:string; kind:string; delta:number; balance:number; unit:string; note:string; created_at:number };
 type Tab = 'Home'|'Inventory'|'History'|'Settings';
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) UIManager.setLayoutAnimationEnabledExperimental(true);
 const dbPromise = SQLite.openDatabaseAsync('shelfsafe.db');
 const sectors = ['Grocery / Kirana','Medical','Stationery','Hardware','Clothing','Electronics','Restaurant / Cafe','Bakery','Vegetable / Fruit','Dairy','Small Warehouse','Cosmetics','Others'];
 const units = ['piece','kg','g','litre','ml','dozen','packet','box','carton','bag','bottle','pair','metre','feet'];
