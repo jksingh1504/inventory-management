@@ -67,27 +67,90 @@ function AppContent(){
       if(!permission.granted){Alert.alert('Permission needed','Allow photo library access to add a product image.');return;}
       const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:true,aspect:[1,1],quality:1});
       if(result.canceled)return;
+
       const asset=result.assets[0];
-      const maxDimension=1600;
-      const resizeActions=asset.width>=asset.height&&asset.width>maxDimension
-        ? [{resize:{width:maxDimension}}]
-        : asset.height>maxDimension ? [{resize:{height:maxDimension}}] : [];
-      const compressed=await ImageManipulator.manipulateAsync(
-        asset.uri,
-        resizeActions,
-        {compress:0.8,format:ImageManipulator.SaveFormat.JPEG}
-      );
+      const maxDimension=1440;
+      const targetBytes=450*1024;
+      const mimeType=(asset.mimeType||'').toLowerCase();
+      const isPng=mimeType==='image/png'||/\.png(?:$|\?)/i.test(asset.uri);
+      const isJpeg=mimeType==='image/jpeg'||/\.(jpe?g)(?:$|\?)/i.test(asset.uri);
+      const originalInfo=await FileSystem.getInfoAsync(asset.uri);
+      const originalBytes=originalInfo.exists
+        ? (originalInfo as {size?:number}).size||asset.fileSize||0
+        : asset.fileSize||0;
+      const needsResize=asset.width>maxDimension||asset.height>maxDimension;
+
+      let sourceUri=asset.uri;
+      let extension=isPng?'png':'jpg';
+      let finalBytes=originalBytes;
+
+      // Keep small, already-optimized JPEG/PNG files as-is. This avoids
+      // needless CPU work and prevents a second lossy JPEG encode.
+      if(isPng){
+        if(needsResize){
+          const resized=await ImageManipulator.manipulateAsync(
+            asset.uri,
+            [{resize:asset.width>=asset.height?{width:maxDimension}:{height:maxDimension}}],
+            {format:ImageManipulator.SaveFormat.PNG}
+          );
+          sourceUri=resized.uri;
+          const info=await FileSystem.getInfoAsync(sourceUri);
+          finalBytes=info.exists?(info as {size?:number}).size||0:0;
+        }
+      }else if(!(isJpeg&& !needsResize&&originalBytes>0&&originalBytes<=targetBytes)){
+        const resizeTo=(uri:string,width:number,height:number)=>ImageManipulator.manipulateAsync(
+          uri,
+          width>height?[{resize:{width}}]:[{resize:{height}}],
+          {compress:0.78,format:ImageManipulator.SaveFormat.JPEG}
+        );
+        let optimized=await resizeTo(asset.uri,maxDimension,maxDimension);
+        let info=await FileSystem.getInfoAsync(optimized.uri);
+        finalBytes=info.exists?(info as {size?:number}).size||0:0;
+        sourceUri=optimized.uri;
+
+        // Only spend time on another encode when the first result is still
+        // large. Each pass starts from the previous smaller image.
+        if(finalBytes>targetBytes*1.25){
+          optimized=await resizeTo(sourceUri,1200,1200);
+          info=await FileSystem.getInfoAsync(optimized.uri);
+          finalBytes=info.exists?(info as {size?:number}).size||0:0;
+          sourceUri=optimized.uri;
+        }
+        if(finalBytes>targetBytes*1.8){
+          optimized=await resizeTo(sourceUri,1024,1024);
+          info=await FileSystem.getInfoAsync(optimized.uri);
+          finalBytes=info.exists?(info as {size?:number}).size||0:0;
+          sourceUri=optimized.uri;
+        }
+
+        // Avoid making an already-small source larger when no resize was needed.
+        if(!needsResize&&originalBytes>0&&originalBytes<finalBytes){
+          sourceUri=asset.uri;
+          finalBytes=originalBytes;
+          extension=isJpeg?'jpg':'jpg';
+        }
+      }
+
       const baseDirectory=FileSystem.documentDirectory;
       if(!baseDirectory)throw new Error('App storage is unavailable. Please try again.');
       const imageDirectory=`${baseDirectory}product-images/`;
       const directoryInfo=await FileSystem.getInfoAsync(imageDirectory);
       if(!directoryInfo.exists)await FileSystem.makeDirectoryAsync(imageDirectory,{intermediates:true});
-      const filename=`product-${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`;
+      const filename=`product-${Date.now()}-${Math.random().toString(36).slice(2,8)}.${extension}`;
       const persistentUri=`${imageDirectory}${filename}`;
-      await FileSystem.copyAsync({from:compressed.uri,to:persistentUri});
+      await FileSystem.copyAsync({from:sourceUri,to:persistentUri});
+
+      const reduction=originalBytes>0&&finalBytes>0
+        ? Math.max(0,Math.round((1-finalBytes/originalBytes)*100))
+        : null;
+      console.info('ShelfSafe product image optimized', {
+        originalKB:originalBytes?Math.round(originalBytes/1024):'unknown',
+        savedKB:finalBytes?Math.round(finalBytes/1024):'unknown',
+        reductionPercent:reduction??'unknown'
+      });
       setPImage(persistentUri);
     }catch(error){
-      Alert.alert('Image processing failed',error instanceof Error?error.message:'Could not compress this image. Please choose another photo.');
+      Alert.alert('Image processing failed',error instanceof Error?error.message:'Could not process this image. Please choose another photo.');
     }
   };
   const saveProduct=async()=>{const q=Number(pQty),ref=Number(pRef||pQty),low=Number(pLow);if(!pName.trim()||!Number.isFinite(q)||q<0||!Number.isFinite(ref)||ref<=0||!Number.isFinite(low)||low<0||low>100){Alert.alert('Check product details','Enter a name, valid stock quantity, positive reference quantity and threshold from 0–100%.');return;}const db=await dbPromise,now=Date.now();if(editing){await db.runAsync('UPDATE products SET name=?,unit=?,quantity=?,reference=?,low_pct=?,category=?,image_uri=?,sku=?,purchase_price=?,selling_price=?,expiry_date=?,supplier=?,notes=?,updated_at=? WHERE id=?',[pName.trim(),pUnit,q,ref,low,pCategory,pImage,pSku.trim(),pBuy?Number(pBuy):null,pSell?Number(pSell):null,pExpiry.trim(),pSupplier.trim(),pNotes.trim(),now,editing.id]);}else{const res=await db.runAsync('INSERT INTO products(name,unit,quantity,reference,low_pct,category,image_uri,sku,purchase_price,selling_price,expiry_date,supplier,notes,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[pName.trim(),pUnit,q,ref,low,pCategory,pImage,pSku.trim(),pBuy?Number(pBuy):null,pSell?Number(pSell):null,pExpiry.trim(),pSupplier.trim(),pNotes.trim(),now]);if(q>0)await db.runAsync('INSERT INTO transactions(product_id,product_name,kind,delta,balance,unit,note,created_at) VALUES(?,?,?,?,?,?,?,?)',[res.lastInsertRowId,pName.trim(),'Opening stock',q,q,pUnit,'Initial quantity',now]);}if(editing&&editing.image_uri!==pImage)await deleteManagedProductImage(editing.image_uri);setProductModal(false);await reload();};
