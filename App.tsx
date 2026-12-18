@@ -72,6 +72,8 @@ function AppContent(){
   const [products,setProducts]=useState<Product[]>([]),[history,setHistory]=useState<Tx[]>([]);
   const [shop,setShop]=useState(''),[sector,setSector]=useState(''),[customSector,setCustomSector]=useState(''),[onboard,setOnboard]=useState(false);
   const [productModal,setProductModal]=useState(false),[txModal,setTxModal]=useState(false),[editing,setEditing]=useState<Product|null>(null),[selected,setSelected]=useState<Product|null>(null);
+  const [search,setSearch]=useState('');
+  const [searchOpen,setSearchOpen]=useState(false),[detailProduct,setDetailProduct]=useState<Product|null>(null);
   useEffect(()=>{
     const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(detailProduct){setDetailProduct(null);setSearchOpen(true);return true;}
@@ -100,8 +102,6 @@ function AppContent(){
   const [customUnits,setCustomUnits]=useState<Array<{name:string;family:string;factor:number}>>([]),[customUnitName,setCustomUnitName]=useState(''),[customUnitFamily,setCustomUnitFamily]=useState('weight'),[customUnitFactor,setCustomUnitFactor]=useState('');
   const [pin,setPin]=useState(''),[pinConfirm,setPinConfirm]=useState(''),[unlockPin,setUnlockPin]=useState(''),[locked,setLocked]=useState(false),[pinEnabled,setPinEnabled]=useState(false),[backupPassword,setBackupPassword]=useState(''),[restorePassword,setRestorePassword]=useState(''),[currency,setCurrency]=useState('₹');
   const [txKind,setTxKind]=useState<'Stock In'|'Customer Return'|'Sold'|'Consumed'|'Damaged'|'Expired'|'Lost'|'Supplier Return'|'Correction'>('Stock In'),[txQty,setTxQty]=useState(''),[txNote,setTxNote]=useState(''),[txUnit,setTxUnit]=useState('piece');
-  const [search,setSearch]=useState('');
-  const [searchOpen,setSearchOpen]=useState(false),[detailProduct,setDetailProduct]=useState<Product|null>(null);
   const reload=async()=>{const db=await initDb();setProducts(await db.getAllAsync<Product>('SELECT * FROM products ORDER BY name COLLATE NOCASE'));setHistory(await db.getAllAsync<Tx>('SELECT id,product_name,kind,delta,balance,unit,note,created_at FROM transactions ORDER BY created_at DESC LIMIT 500'));const s=await db.getAllAsync<{key:string;value:string}>('SELECT * FROM settings');const m=Object.fromEntries(s.map(x=>[x.key,x.value]));setShop(m.shop||'');setSector(m.sector||'');setCustomSector(m.customSector||'');setCurrency(m.currency||'₹');try{const defs=JSON.parse(m.customUnits||'[]') as Array<{name:string;family:string;factor:number}>;setCustomUnits(defs);for(const d of defs)unitFamily[d.name]={family:d.family,factor:d.factor};}catch{}setPinEnabled(m.pinEnabled==='1');setOnboard(m.setup!=='1');setReady(true);if(m.pinEnabled==='1')setLocked(true);};
   useEffect(()=>{reload().catch(e=>Alert.alert('Storage error',String(e)));},[]);
   useEffect(()=>{const sub=AppState.addEventListener('change',state=>{if(state!=='active'&&pinEnabled)setLocked(true);});return()=>sub.remove();},[pinEnabled]);
