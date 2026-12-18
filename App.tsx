@@ -98,12 +98,12 @@ function AppContent(){
           finalBytes=info.exists?(info as {size?:number}).size||0:0;
         }
       }else if(!(isJpeg&& !needsResize&&originalBytes>0&&originalBytes<=targetBytes)){
-        const resizeTo=(uri:string,width:number,height:number)=>ImageManipulator.manipulateAsync(
+        const resizeTo=(uri:string,sourceWidth:number,sourceHeight:number,maxSide:number)=>ImageManipulator.manipulateAsync(
           uri,
-          width>height?[{resize:{width}}]:[{resize:{height}}],
+          sourceWidth>=sourceHeight?[{resize:{width:maxSide}}]:[{resize:{height:maxSide}}],
           {compress:0.78,format:ImageManipulator.SaveFormat.JPEG}
         );
-        let optimized=await resizeTo(asset.uri,maxDimension,maxDimension);
+        let optimized=await resizeTo(asset.uri,asset.width,asset.height,maxDimension);
         let info=await FileSystem.getInfoAsync(optimized.uri);
         finalBytes=info.exists?(info as {size?:number}).size||0:0;
         sourceUri=optimized.uri;
@@ -111,20 +111,20 @@ function AppContent(){
         // Only spend time on another encode when the first result is still
         // large. Each pass starts from the previous smaller image.
         if(finalBytes>targetBytes*1.25){
-          optimized=await resizeTo(sourceUri,1200,1200);
+          optimized=await resizeTo(sourceUri,optimized.width,optimized.height,1200);
           info=await FileSystem.getInfoAsync(optimized.uri);
           finalBytes=info.exists?(info as {size?:number}).size||0:0;
           sourceUri=optimized.uri;
         }
         if(finalBytes>targetBytes*1.8){
-          optimized=await resizeTo(sourceUri,1024,1024);
+          optimized=await resizeTo(sourceUri,optimized.width,optimized.height,1024);
           info=await FileSystem.getInfoAsync(optimized.uri);
           finalBytes=info.exists?(info as {size?:number}).size||0:0;
           sourceUri=optimized.uri;
         }
 
         // Avoid making an already-small source larger when no resize was needed.
-        if(!needsResize&&originalBytes>0&&originalBytes<finalBytes){
+        if(isJpeg&&!needsResize&&originalBytes>0&&originalBytes<finalBytes){
           sourceUri=asset.uri;
           finalBytes=originalBytes;
           extension=isJpeg?'jpg':'jpg';
