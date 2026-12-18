@@ -59,8 +59,6 @@ function AppContent(){
   const [ready,setReady]=useState(false),[tab,setTab]=useState<Tab>('Home');
   const pageTransition=useRef(new Animated.Value(1)).current;
   const searchExpand=useRef(new Animated.Value(0)).current;
-  const navIndicator=useRef(new Animated.Value(0)).current;
-  const [navWidth,setNavWidth]=useState(0);
   const [backToastVisible,setBackToastVisible]=useState(false);
   const backToastAnim=useRef(new Animated.Value(0)).current;
   const lastBackPress=useRef(0);
@@ -68,7 +66,6 @@ function AppContent(){
 
 
   useEffect(()=>{pageTransition.setValue(0);Animated.spring(pageTransition,{toValue:1,useNativeDriver:true,speed:18,bounciness:5}).start();},[tab,pageTransition]);
-  useEffect(()=>{const index=({Home:0,Inventory:1,History:2,Settings:3} as const)[tab];Animated.spring(navIndicator,{toValue:index,useNativeDriver:true,speed:16,bounciness:7}).start();},[tab,navIndicator]);
   const [products,setProducts]=useState<Product[]>([]),[history,setHistory]=useState<Tx[]>([]);
   const [shop,setShop]=useState(''),[sector,setSector]=useState(''),[customSector,setCustomSector]=useState(''),[onboard,setOnboard]=useState(false);
   const [productModal,setProductModal]=useState(false),[txModal,setTxModal]=useState(false),[editing,setEditing]=useState<Product|null>(null),[selected,setSelected]=useState<Product|null>(null);
