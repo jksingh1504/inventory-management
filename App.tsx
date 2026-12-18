@@ -62,6 +62,12 @@ function AppContent(){
   const backToastAnim=useRef(new Animated.Value(0)).current;
   const lastBackPress=useRef(0);
   const backToastTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+
+
+  useEffect(()=>{pageTransition.setValue(0);Animated.spring(pageTransition,{toValue:1,useNativeDriver:true,speed:18,bounciness:5}).start();},[tab,pageTransition]);
+  const [products,setProducts]=useState<Product[]>([]),[history,setHistory]=useState<Tx[]>([]);
+  const [shop,setShop]=useState(''),[sector,setSector]=useState(''),[customSector,setCustomSector]=useState(''),[onboard,setOnboard]=useState(false);
+  const [productModal,setProductModal]=useState(false),[txModal,setTxModal]=useState(false),[editing,setEditing]=useState<Product|null>(null),[selected,setSelected]=useState<Product|null>(null);
   useEffect(()=>{
     const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(productModal||txModal)return false;
@@ -83,11 +89,6 @@ function AppContent(){
     });
     return ()=>{subscription.remove();if(backToastTimer.current)clearTimeout(backToastTimer.current);};
   },[productModal,txModal,backToastAnim]);
-
-  useEffect(()=>{pageTransition.setValue(0);Animated.spring(pageTransition,{toValue:1,useNativeDriver:true,speed:18,bounciness:5}).start();},[tab,pageTransition]);
-  const [products,setProducts]=useState<Product[]>([]),[history,setHistory]=useState<Tx[]>([]);
-  const [shop,setShop]=useState(''),[sector,setSector]=useState(''),[customSector,setCustomSector]=useState(''),[onboard,setOnboard]=useState(false);
-  const [productModal,setProductModal]=useState(false),[txModal,setTxModal]=useState(false),[editing,setEditing]=useState<Product|null>(null),[selected,setSelected]=useState<Product|null>(null);
   const [showOptionalFields,setShowOptionalFields]=useState(false),[expiryPickerVisible,setExpiryPickerVisible]=useState(false);
   const [pName,setPName]=useState(''),[pQty,setPQty]=useState(''),[pUnit,setPUnit]=useState('piece'),[pRef,setPRef]=useState(''),[pLow,setPLow]=useState('15'),[pCategory,setPCategory]=useState(''),[pImage,setPImage]=useState<string|null>(null),[pSku,setPSku]=useState(''),[pBuy,setPBuy]=useState(''),[pSell,setPSell]=useState(''),[pExpiry,setPExpiry]=useState(''),[pSupplier,setPSupplier]=useState(''),[pNotes,setPNotes]=useState('');
   const [customUnits,setCustomUnits]=useState<Array<{name:string;family:string;factor:number}>>([]),[customUnitName,setCustomUnitName]=useState(''),[customUnitFamily,setCustomUnitFamily]=useState('weight'),[customUnitFactor,setCustomUnitFactor]=useState('');
