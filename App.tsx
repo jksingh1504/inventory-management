@@ -3,6 +3,7 @@ import { Alert, AppState, FlatList, Image, KeyboardAvoidingView, Modal, Platform
 import * as SQLite from 'expo-sqlite';
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import * as Notifications from 'expo-notifications';
@@ -55,7 +56,35 @@ export default function App(){
   const saveShop=async()=>{if(!shop.trim()){Alert.alert('Shop name','Please enter your shop name.');return;}if(!sector){Alert.alert('Business type','Please select your business type.');return;}if(sector==='Others'&&!customSector.trim()){Alert.alert('Business type','Enter your business type.');return;}await saveSetting('shop',shop.trim());await saveSetting('sector',sector);await saveSetting('customSector',customSector.trim().slice(0,20));await saveSetting('setup','1');setOnboard(false);await reload();};
   const openProduct=(p?:Product)=>{setEditing(p||null);setPName(p?.name||'');setPQty(p?String(p.quantity):'');setPUnit(p?.unit||'piece');setPRef(p?String(p.reference):'');setPLow(p?String(p.low_pct):'15');setPCategory(p?.category||'');setPImage(p?.image_uri||null);setPSku(p?.sku||'');setPBuy(p?.purchase_price==null?'':String(p.purchase_price));setPSell(p?.selling_price==null?'':String(p.selling_price));setPExpiry(p?.expiry_date||'');setPSupplier(p?.supplier||'');setPNotes(p?.notes||'');setProductModal(true);};
   const selectProductUnit=(nextUnit:string)=>{if(editing&&nextUnit!==pUnit){try{if(pQty)setPQty(fmt(convertUnit(Number(pQty),pUnit,nextUnit)));if(pRef)setPRef(fmt(convertUnit(Number(pRef),pUnit,nextUnit)));}catch(e){Alert.alert('Unit mismatch',String(e));return;}}setPUnit(nextUnit);};
-  const choosePhoto=async()=>{const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();if(!permission.granted){Alert.alert('Permission needed','Allow photo library access to add a product image.');return;}const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:true,aspect:[1,1],quality:0.72});if(!result.canceled)setPImage(result.assets[0].uri);};
+  const choosePhoto=async()=>{
+    try{
+      const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if(!permission.granted){Alert.alert('Permission needed','Allow photo library access to add a product image.');return;}
+      const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:true,aspect:[1,1],quality:1});
+      if(result.canceled)return;
+      const asset=result.assets[0];
+      const maxDimension=1600;
+      const resizeActions=asset.width>=asset.height&&asset.width>maxDimension
+        ? [{resize:{width:maxDimension}}]
+        : asset.height>maxDimension ? [{resize:{height:maxDimension}}] : [];
+      const compressed=await ImageManipulator.manipulateAsync(
+        asset.uri,
+        resizeActions,
+        {compress:0.8,format:ImageManipulator.SaveFormat.JPEG}
+      );
+      const baseDirectory=FileSystem.documentDirectory;
+      if(!baseDirectory)throw new Error('App storage is unavailable. Please try again.');
+      const imageDirectory=`${baseDirectory}product-images/`;
+      const directoryInfo=await FileSystem.getInfoAsync(imageDirectory);
+      if(!directoryInfo.exists)await FileSystem.makeDirectoryAsync(imageDirectory,{intermediates:true});
+      const filename=`product-${Date.now()}-${Math.random().toString(36).slice(2,8)}.jpg`;
+      const persistentUri=`${imageDirectory}${filename}`;
+      await FileSystem.copyAsync({from:compressed.uri,to:persistentUri});
+      setPImage(persistentUri);
+    }catch(error){
+      Alert.alert('Image processing failed',error instanceof Error?error.message:'Could not compress this image. Please choose another photo.');
+    }
+  };
   const saveProduct=async()=>{const q=Number(pQty),ref=Number(pRef||pQty),low=Number(pLow);if(!pName.trim()||!Number.isFinite(q)||q<0||!Number.isFinite(ref)||ref<=0||!Number.isFinite(low)||low<0||low>100){Alert.alert('Check product details','Enter a name, valid stock quantity, positive reference quantity and threshold from 0–100%.');return;}const db=await dbPromise,now=Date.now();if(editing){await db.runAsync('UPDATE products SET name=?,unit=?,quantity=?,reference=?,low_pct=?,category=?,image_uri=?,sku=?,purchase_price=?,selling_price=?,expiry_date=?,supplier=?,notes=?,updated_at=? WHERE id=?',[pName.trim(),pUnit,q,ref,low,pCategory,pImage,pSku.trim(),pBuy?Number(pBuy):null,pSell?Number(pSell):null,pExpiry.trim(),pSupplier.trim(),pNotes.trim(),now,editing.id]);}else{const res=await db.runAsync('INSERT INTO products(name,unit,quantity,reference,low_pct,category,image_uri,sku,purchase_price,selling_price,expiry_date,supplier,notes,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[pName.trim(),pUnit,q,ref,low,pCategory,pImage,pSku.trim(),pBuy?Number(pBuy):null,pSell?Number(pSell):null,pExpiry.trim(),pSupplier.trim(),pNotes.trim(),now]);if(q>0)await db.runAsync('INSERT INTO transactions(product_id,product_name,kind,delta,balance,unit,note,created_at) VALUES(?,?,?,?,?,?,?,?)',[res.lastInsertRowId,pName.trim(),'Opening stock',q,q,pUnit,'Initial quantity',now]);}setProductModal(false);await reload();};
   const openTx=(p:Product,kind:'Stock In'|'Customer Return'|'Sold'|'Consumed'|'Damaged'|'Expired'|'Lost'|'Supplier Return'|'Correction'='Stock In')=>{setSelected(p);setTxKind(kind);setTxQty('');setTxNote('');setTxUnit(p.unit);setTxModal(true);};
   const saveTx=async()=>{if(!selected)return;const entered=Number(txQty);if(!Number.isFinite(entered)||entered<=0){Alert.alert('Invalid quantity','Enter a quantity greater than zero.');return;}let qty:number;try{qty=convertUnit(entered,txUnit,selected.unit);}catch(e){Alert.alert('Unit mismatch',String(e));return;}const delta=(txKind==='Stock In'||txKind==='Customer Return')?qty:txKind==='Correction'?qty-selected.quantity:-qty;const balance=selected.quantity+delta;if(balance<0){Alert.alert('Insufficient stock','This action would make stock negative.');return;}const db=await dbPromise,now=Date.now();await db.withTransactionAsync(async()=>{await db.runAsync('UPDATE products SET quantity=?,reference=CASE WHEN ?=1 THEN ? ELSE reference END,updated_at=? WHERE id=?',[balance,(txKind==='Stock In'||txKind==='Customer Return')?1:0,Math.max(selected.reference,qty),now,selected.id]);await db.runAsync('INSERT INTO transactions(product_id,product_name,kind,delta,balance,unit,note,created_at) VALUES(?,?,?,?,?,?,?,?)',[selected.id,selected.name,txKind,delta,balance,selected.unit,txNote,now]);});setTxModal(false);await reload();};
