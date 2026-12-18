@@ -7,7 +7,7 @@ This is a native React Native implementation of the uploaded ShelfSafe web appli
 - Native first-launch shop setup and business-sector survey (including `Others`, limited to 20 characters).
 - Offline-first local SQLite database for shop settings, products and transaction ledger.
 - Dashboard, inventory list, search, low-stock and out-of-stock indicators, recent activity and history.
-- Product create/edit/remove with photo selection, category, SKU/barcode text, purchase/selling prices, expiry date, supplier and notes.
+- Product create/edit/remove with photo selection, on-device image resizing/compression (JPEG, max 1600 px, 80% quality), category, SKU/barcode text, purchase/selling prices, expiry date, supplier and notes.
 - Stock opening, stock in, customer return, sold, consumed, damaged, expired, lost, supplier return and correction transactions.
 - Built-in compatible unit conversion for weight, volume, count and length, plus user-defined units with a base-unit conversion factor.
 - SecureStore-backed 4–6 digit PIN lock; the app locks when it moves to the background and can be locked manually.
@@ -19,7 +19,7 @@ This is a native React Native implementation of the uploaded ShelfSafe web appli
 
 This is a substantial native MVP migration, not yet a verified 1:1 parity port of every web feature. Google sign-in is intentionally not wired because the supplied repository contains no OAuth client IDs or authentication backend. The mobile app uses offline setup instead. More advanced web capabilities—multi-shift reminder scheduling, all product-specific packaging rules, supplier/category administration screens, barcode camera scanning, image deduplication/thumbnail pipeline, configurable stock-health modes, dark theme, automatic backup reminders and the full web app's data schema—still need dedicated native implementation and device testing.
 
-Product photos are selected from the device library and stored as local URIs. If Android clears app data or a user moves the app database without its image files, photo references may need repair. Backups currently include database rows and settings; they do not bundle the image file bytes. Keep a separate copy of product photos if you need them outside the device.
+Product photos are selected from the device library, resized to a maximum dimension of 1600 px, compressed to JPEG at 80% quality, and copied into the app's persistent product-images directory. If Android clears app data or a user moves the app database without its image files, photo references may need repair. Backups currently include database rows and settings; they do not bundle the image file bytes. Keep a separate copy of product photos if you need them outside the device.
 
 ## Requirements
 
